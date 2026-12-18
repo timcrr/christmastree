@@ -90,23 +90,8 @@ const RESERVED_SLUGS = new Set([
   'tree.png', 'favicon.ico', 'login', 'logout', 'healthz', 'public', 'private',
 ]);
 
-const TRANSLIT = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
-  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
-  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch',
-  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
-};
-
-function slugify(name) {
-  const s = String(name)
-    .toLowerCase()
-    .split('')
-    .map((ch) => (TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch))
-    .join('');
-  let slug = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36).replace(/-+$/g, '');
-  if (!slug) slug = 'tree';
-  if (RESERVED_SLUGS.has(slug)) slug += '-tree';
-  return slug;
+function genHexSlug(length = 12) {
+  return crypto.randomBytes(Math.ceil(length / 2)).toString('hex').slice(0, length);
 }
 
 function isValidSlug(slug) {
@@ -120,13 +105,11 @@ async function slugTaken(slug, excludeId = null) {
   return r.rowCount > 0;
 }
 
-async function uniqueSlug(base) {
-  let candidate = base;
-  for (let n = 2; n < 1000; n++) {
-    if (!(await slugTaken(candidate))) return candidate;
-    candidate = `${base}-${n}`;
+async function uniqueSlug() {
+  for (;;) {
+    const candidate = genHexSlug(12);
+    if (!RESERVED_SLUGS.has(candidate) && !(await slugTaken(candidate))) return candidate;
   }
-  return `${base}-${crypto.randomBytes(3).toString('hex')}`;
 }
 
 const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -319,6 +302,19 @@ async function nextSlotIndex(treeId) {
   return i;
 }
 
+async function deletePhoto(treeId, photoId) {
+  const r = await pool.query(
+    'DELETE FROM photos WHERE id = $1 AND tree_id = $2 RETURNING filename',
+    [photoId, treeId]
+  );
+  if (!r.rowCount) return false;
+  try {
+    fs.unlinkSync(path.join(PHOTOS_DIR, path.basename(r.rows[0].filename)));
+  } catch (_) {}
+  broadcast(treeId, { type: 'remove', id: photoId });
+  return true;
+}
+
 async function resetTreePhotos(treeId) {
   const r = await pool.query('SELECT filename FROM photos WHERE tree_id = $1', [treeId]);
   for (const row of r.rows) {
@@ -382,7 +378,7 @@ async function seedInitialData() {
   const init = await pool.query("SELECT value FROM settings WHERE key = 'initialized'");
   if (init.rowCount > 0) return;
 
-  const slug = 'tree';
+  const slug = await uniqueSlug();
   const name = 'Новогодняя ёлка';
   const password = process.env.DEFAULT_TREE_PASSWORD || genPassword();
   const t = await pool.query(
@@ -573,15 +569,7 @@ function createApp() {
   app.post('/santa/api/trees', requireGodApi, wrap(async (req, res) => {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
-    let slug;
-    const rawSlug = typeof req.body?.slug === 'string' ? req.body.slug.trim().toLowerCase() : '';
-    if (rawSlug) {
-      if (!isValidSlug(rawSlug)) return res.status(400).json({ error: 'invalid_slug' });
-      if (await slugTaken(rawSlug)) return res.status(400).json({ error: 'slug_taken' });
-      slug = rawSlug;
-    } else {
-      slug = await uniqueSlug(slugify(name));
-    }
+    const slug = await uniqueSlug();
     const password = genPassword();
     const r = await pool.query(
       'INSERT INTO trees (slug, name, admin_password) VALUES ($1, $2, $3) RETURNING *',
@@ -600,15 +588,7 @@ function createApp() {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : existing.name;
     if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
 
-    let slug = existing.slug;
-    if (typeof req.body?.slug === 'string') {
-      const raw = req.body.slug.trim().toLowerCase();
-      if (!isValidSlug(raw)) return res.status(400).json({ error: 'invalid_slug' });
-      if (raw !== existing.slug && (await slugTaken(raw, id))) {
-        return res.status(400).json({ error: 'slug_taken' });
-      }
-      slug = raw;
-    }
+    const slug = existing.slug;
 
     let password = existing.admin_password;
     let passwordChanged = false;
@@ -632,6 +612,38 @@ function createApp() {
       [id]
     );
     res.json({ tree: serializeTree({ ...upd.rows[0], ...counts.rows[0] }) });
+  }));
+
+  app.post('/santa/api/trees/:id/new-slug', requireGodApi, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
+    const cur = await pool.query('SELECT id FROM trees WHERE id = $1', [id]);
+    if (!cur.rowCount) return res.status(404).json({ error: 'not_found' });
+    const slug = await uniqueSlug();
+    const upd = await pool.query('UPDATE trees SET slug = $1 WHERE id = $2 RETURNING *', [slug, id]);
+    const counts = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM photos WHERE tree_id = $1) AS photo_count,
+              (SELECT COUNT(*) FROM wishes w JOIN photos p ON p.id = w.photo_id WHERE p.tree_id = $1) AS wish_count`,
+      [id]
+    );
+    res.json({ tree: serializeTree({ ...upd.rows[0], ...counts.rows[0] }) });
+  }));
+
+  app.get('/santa/api/trees/:id/photos', requireGodApi, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
+    const cur = await pool.query('SELECT id, slug, name FROM trees WHERE id = $1', [id]);
+    if (!cur.rowCount) return res.status(404).json({ error: 'not_found' });
+    const rows = await getPhotos(id);
+    res.json({ tree: { id: cur.rows[0].id, slug: cur.rows[0].slug, name: cur.rows[0].name }, photos: rows.map(serializePhoto) });
+  }));
+
+  app.post('/santa/api/trees/:id/delete/:photoId', requireGodApi, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
+    const ok = await deletePhoto(id, req.params.photoId);
+    if (!ok) return res.status(404).json({ error: 'not_found' });
+    res.json({ ok: true, id: req.params.photoId });
   }));
 
   app.post('/santa/api/trees/:id/reset', requireGodApi, wrap(async (req, res) => {
@@ -704,15 +716,8 @@ function createApp() {
   }));
 
   app.post('/:slug/admin/delete/:photoId', loadTree, requireTreeAdminApi, wrap(async (req, res) => {
-    const r = await pool.query(
-      'DELETE FROM photos WHERE id = $1 AND tree_id = $2 RETURNING filename',
-      [req.params.photoId, req.tree.id]
-    );
-    if (!r.rowCount) return res.status(404).json({ error: 'not_found' });
-    try {
-      fs.unlinkSync(path.join(PHOTOS_DIR, path.basename(r.rows[0].filename)));
-    } catch (_) {}
-    broadcast(req.tree.id, { type: 'remove', id: req.params.photoId });
+    const ok = await deletePhoto(req.tree.id, req.params.photoId);
+    if (!ok) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true, id: req.params.photoId });
   }));
 

@@ -94,6 +94,7 @@
     }
     .field input::placeholder { color: rgba(255, 236, 208, 0.38); }
     .field input:focus { border-color: rgba(255, 214, 128, 0.85); box-shadow: 0 0 0 3px rgba(255, 196, 90, 0.14); }
+    .field input[readonly] { color: rgba(255, 226, 170, 0.85); background: rgba(0, 0, 0, 0.25); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
     .notice {
       margin-top: 14px;
       padding: 12px 14px;
@@ -167,6 +168,64 @@
     .card-actions .spacer { flex: 1 1 auto; }
     .card-msg { font-size: 12.5px; color: #ffc0b0; min-height: 0; }
     .hint { font-size: 11.5px; color: rgba(255, 236, 208, 0.5); }
+    .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 18px; }
+    .modal.hidden { display: none; }
+    .modal-backdrop { position: absolute; inset: 0; background: rgba(5, 1, 2, 0.72); backdrop-filter: blur(4px); }
+    .modal-card {
+      position: relative;
+      width: 100%;
+      max-width: 920px;
+      max-height: 88dvh;
+      overflow: auto;
+      padding: 22px;
+      border-radius: 24px;
+      background: linear-gradient(165deg, rgba(70, 10, 15, 0.98), rgba(24, 3, 6, 0.99));
+      border: 1px solid rgba(255, 214, 128, 0.42);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+    .modal-head h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 22px;
+      color: #ffe2a8;
+      overflow-wrap: anywhere;
+    }
+    .modal-sub { margin: 0 0 14px; font-size: 12.5px; color: rgba(255, 236, 208, 0.65); word-break: break-all; }
+    .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+    .photos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+    .photo-item {
+      padding: 10px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 214, 128, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: center;
+    }
+    .photo-item img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 2px solid rgba(240, 190, 80, 0.5);
+      display: block;
+      background: #120203;
+    }
+    .photo-name { font-family: Georgia, "Times New Roman", serif; font-size: 15px; color: #ffe2a8; overflow-wrap: anywhere; }
+    .photo-meta { font-size: 11.5px; color: rgba(255, 236, 208, 0.62); line-height: 1.4; }
+    .photo-item .btn { width: 100%; padding: 8px 10px; font-size: 12px; }
+    .modal-empty {
+      padding: 36px 16px;
+      text-align: center;
+      color: rgba(255, 236, 208, 0.65);
+      border: 1px dashed rgba(255, 214, 128, 0.3);
+      border-radius: 16px;
+      font-size: 14px;
+    }
+    .modal-empty.hidden { display: none; }
+
     .empty {
       padding: 44px 20px;
       text-align: center;
@@ -183,7 +242,7 @@
     <div class="topbar">
       <div class="titles">
         <h1>Панель Санты</h1>
-        <p class="subtitle">Создание и управление ёлками</p>
+        <p class="subtitle">Создание и управление ёлками · ручки и пароли генерируются автоматически</p>
       </div>
       <form method="post" action="/santa/logout" style="margin:0">
         <button class="btn ghost" type="submit">Выйти</button>
@@ -197,10 +256,6 @@
           <label for="newName">Название</label>
           <input id="newName" name="name" type="text" maxlength="80" placeholder="Например: Ёлка в офисе" required>
         </div>
-        <div class="field narrow">
-          <label for="newSlug">Ручка URL (необязательно)</label>
-          <input id="newSlug" name="slug" type="text" maxlength="40" placeholder="например office" autocapitalize="off" spellcheck="false">
-        </div>
         <button class="btn primary" id="createBtn" type="submit">Создать ёлку</button>
       </form>
       <div class="notice hidden" id="createNotice"></div>
@@ -209,6 +264,24 @@
     <p class="status hidden" id="status"></p>
     <div class="trees" id="trees"></div>
     <div class="empty hidden" id="empty">Ёлок пока нет. Создайте первую!</div>
+  </div>
+
+  <div class="modal hidden" id="photosModal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">Игрушки</h2>
+        <button class="btn ghost small" id="modalClose" type="button">Закрыть</button>
+      </div>
+      <p class="modal-sub" id="modalSub"></p>
+      <div class="modal-actions">
+        <a class="btn ghost small" id="modalAdminLink" href="#" target="_blank" rel="noopener">Админка ёлки</a>
+        <button class="btn danger small" id="modalReset" type="button">Удалить все игрушки</button>
+      </div>
+      <div class="photos-grid" id="photosGrid"></div>
+      <div class="modal-empty hidden" id="photosEmpty">На этой ёлке пока нет игрушек.</div>
+      <p class="status hidden" id="modalStatus" style="margin:12px 0 0"></p>
+    </div>
   </div>
 
   <script>
@@ -220,7 +293,17 @@
       const createBtn = document.getElementById('createBtn');
       const createNotice = document.getElementById('createNotice');
       const newName = document.getElementById('newName');
-      const newSlug = document.getElementById('newSlug');
+      const photosModal = document.getElementById('photosModal');
+      const modalBackdrop = document.getElementById('modalBackdrop');
+      const modalClose = document.getElementById('modalClose');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalSub = document.getElementById('modalSub');
+      const modalAdminLink = document.getElementById('modalAdminLink');
+      const modalReset = document.getElementById('modalReset');
+      const photosGrid = document.getElementById('photosGrid');
+      const photosEmpty = document.getElementById('photosEmpty');
+      const modalStatus = document.getElementById('modalStatus');
+      let modalTree = null;
 
       const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -336,8 +419,8 @@
         const editRow = document.createElement('div');
         editRow.className = 'edit-row';
         const nameInput = makeInput(tree.name, { maxlength: 80 });
-        const slugInput = makeInput(tree.slug, { maxlength: 40, spellcheck: 'false', autocapitalize: 'off' });
-        editRow.append(makeField('Название', nameInput), makeField('Ручка URL', slugInput));
+        const slugInput = makeInput(tree.slug, { readonly: 'readonly', spellcheck: 'false', autocapitalize: 'off' });
+        editRow.append(makeField('Название', nameInput), makeField('Ручка URL (генерируется)', slugInput));
 
         const pwInput = makeInput(tree.adminPassword, { maxlength: 100, spellcheck: 'false', autocapitalize: 'off' });
         const pwWrap = makeField('Пароль админки (логин: admin)', pwInput);
@@ -364,10 +447,16 @@
         saveBtn.className = 'btn primary small';
         saveBtn.textContent = 'Сохранить';
 
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'btn ghost small';
-        resetBtn.textContent = 'Сбросить игрушки';
+        const newSlugBtn = document.createElement('button');
+        newSlugBtn.type = 'button';
+        newSlugBtn.className = 'btn ghost small';
+        newSlugBtn.textContent = 'Новая ручка';
+
+        const photosBtn = document.createElement('button');
+        photosBtn.type = 'button';
+        photosBtn.className = 'btn ghost small';
+        photosBtn.textContent = `Игрушки (${tree.photoCount || 0})`;
+        photosBtn.addEventListener('click', () => openModal(tree));
 
         const spacer = document.createElement('div');
         spacer.className = 'spacer';
@@ -380,7 +469,19 @@
         const msg = document.createElement('div');
         msg.className = 'card-msg';
 
-        actions.append(saveBtn, resetBtn, spacer, delBtn);
+        actions.append(saveBtn, newSlugBtn, photosBtn, spacer, delBtn);
+
+        newSlugBtn.addEventListener('click', async () => {
+          if (!confirm(`Сменить ручку ёлки «${tree.name}»? Старые ссылки и QR-код перестанут работать.`)) return;
+          newSlugBtn.disabled = true;
+          try {
+            await api(`/santa/api/trees/${tree.id}/new-slug`, { method: 'POST' });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось сменить ручку.';
+            newSlugBtn.disabled = false;
+          }
+        });
 
         saveBtn.addEventListener('click', async () => {
           msg.textContent = '';
@@ -391,7 +492,6 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 name: nameInput.value.trim(),
-                slug: slugInput.value.trim().toLowerCase(),
                 adminPassword: pwInput.value.trim(),
               }),
             });
@@ -400,18 +500,6 @@
             if (err.message !== 'unauthorized') msg.textContent = errorText(err.code || err.message);
           } finally {
             saveBtn.disabled = false;
-          }
-        });
-
-        resetBtn.addEventListener('click', async () => {
-          if (!confirm(`Удалить все игрушки с ёлки «${tree.name}»?`)) return;
-          resetBtn.disabled = true;
-          try {
-            await api(`/santa/api/trees/${tree.id}/reset`, { method: 'POST' });
-            await load(true);
-          } catch (err) {
-            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось сбросить игрушки.';
-            resetBtn.disabled = false;
           }
         });
 
@@ -430,6 +518,109 @@
         card.append(head, stats, links, divider, editRow, passRow, hint, actions, msg);
         return card;
       }
+
+      function showModalStatus(text) {
+        if (!text) {
+          modalStatus.classList.add('hidden');
+          modalStatus.textContent = '';
+          return;
+        }
+        modalStatus.textContent = text;
+        modalStatus.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        photosModal.classList.add('hidden');
+        modalTree = null;
+        photosGrid.innerHTML = '';
+      }
+
+      async function loadModalPhotos() {
+        if (!modalTree) return;
+        try {
+          const data = await api(`/santa/api/trees/${modalTree.id}/photos`);
+          const photos = data.photos || [];
+          photosGrid.innerHTML = '';
+          photosEmpty.classList.toggle('hidden', photos.length > 0);
+          for (const photo of photos) {
+            const item = document.createElement('div');
+            item.className = 'photo-item';
+
+            const img = document.createElement('img');
+            img.src = photo.url;
+            img.alt = photo.personName || 'Игрушка';
+            img.loading = 'lazy';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'photo-name';
+            nameEl.textContent = photo.personName || 'Гость';
+
+            const meta = document.createElement('div');
+            meta.className = 'photo-meta';
+            const wc = Number(photo.wishCount || 0);
+            const place = (typeof photo.slotIndex === 'number' ? photo.slotIndex : photo.index) + 1;
+            const dateStr = new Date(photo.createdAt).toLocaleString('ru-RU');
+            meta.textContent = `Место №${place} · Пожеланий: ${wc} · ${dateStr}`;
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn danger small';
+            del.textContent = 'Удалить';
+            del.addEventListener('click', async () => {
+              if (!confirm(`Удалить игрушку «${photo.personName || 'Гость'}» с ёлки?`)) return;
+              del.disabled = true;
+              showModalStatus('');
+              try {
+                await api(`/santa/api/trees/${modalTree.id}/delete/${encodeURIComponent(photo.id)}`, { method: 'POST' });
+                await loadModalPhotos();
+                await load(true);
+              } catch (err) {
+                if (err.message !== 'unauthorized') showModalStatus('Не удалось удалить игрушку. Попробуйте ещё раз.');
+                del.disabled = false;
+              }
+            });
+
+            item.append(img, nameEl, meta, del);
+            photosGrid.appendChild(item);
+          }
+        } catch (err) {
+          if (err.message !== 'unauthorized') showModalStatus('Не удалось загрузить игрушки.');
+        }
+      }
+
+      function openModal(tree) {
+        modalTree = tree;
+        showModalStatus('');
+        modalTitle.textContent = `Игрушки ёлки «${tree.name}»`;
+        modalSub.textContent = `Ручка: /${tree.slug} · Ссылка для QR: ${absoluteUrl(`/${tree.slug}/photo`)}`;
+        modalAdminLink.href = `/${tree.slug}/admin`;
+        photosGrid.innerHTML = '';
+        photosEmpty.classList.add('hidden');
+        photosModal.classList.remove('hidden');
+        loadModalPhotos();
+      }
+
+      modalClose.addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', closeModal);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !photosModal.classList.contains('hidden')) closeModal();
+      });
+
+      modalReset.addEventListener('click', async () => {
+        if (!modalTree) return;
+        if (!confirm(`Удалить ВСЕ игрушки с ёлки «${modalTree.name}»? Это действие нельзя отменить.`)) return;
+        modalReset.disabled = true;
+        showModalStatus('');
+        try {
+          await api(`/santa/api/trees/${modalTree.id}/reset`, { method: 'POST' });
+          await loadModalPhotos();
+          await load(true);
+        } catch (err) {
+          if (err.message !== 'unauthorized') showModalStatus('Не удалось удалить игрушки.');
+        } finally {
+          modalReset.disabled = false;
+        }
+      });
 
       async function load(silent) {
         if (!silent) hideStatus();
@@ -458,7 +649,7 @@
           const data = await api('/santa/api/trees', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, slug: newSlug.value.trim() }),
+            body: JSON.stringify({ name }),
           });
           const t = data.tree;
           createNotice.innerHTML = '';
@@ -487,7 +678,6 @@
           addCode(absoluteUrl(`/${t.slug}/photo`));
           createNotice.classList.remove('hidden');
           newName.value = '';
-          newSlug.value = '';
           await load(true);
         } catch (err) {
           if (err.message !== 'unauthorized') showStatus(errorText(err.code || err.message));
