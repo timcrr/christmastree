@@ -79,7 +79,10 @@
     inner.style.setProperty('--sway-delay', `${(-(seed % 4)).toFixed(2)}s`);
     inner.innerHTML = buildOrnamentSVG(photo.url, `k${photo.id.replace(/[^a-zA-Z0-9]/g, '')}`);
 
-    el.appendChild(inner);
+    const hit = document.createElement('span');
+    hit.className = 'ornament-hit';
+    hit.setAttribute('aria-hidden', 'true');
+    el.append(inner, hit);
     stage.appendChild(el);
     ornaments.set(photo.id, el);
   }

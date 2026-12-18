@@ -43,15 +43,15 @@ function generateSlots() {
   const halfTop = 0.028;
   const halfBottom = 0.42;
   const centerX = 0.5;
-  const rows = 10;
+  const rows = 8;
 
   for (let r = 0; r < rows; r++) {
-    const y = 0.205 + (0.895 - 0.205) * (r / (rows - 1));
+    const y = 0.22 + (0.895 - 0.22) * (r / (rows - 1));
     const t = (y - top) / (bottom - top);
     const half = halfTop + (halfBottom - halfTop) * Math.pow(t, 1.08);
     const d = 74 + 18 * t;
     const usable = 2 * half * TREE_W * 0.99;
-    const count = Math.max(1, Math.floor(usable / (d * 1.36)));
+    const count = Math.max(1, Math.floor(usable / (d * 1.47)));
     for (let i = 0; i < count; i++) {
       const frac = count === 1 ? 0.5 + (rnd() - 0.5) * 0.18 : (i + 0.5) / count;
       const cx = (centerX + (frac - 0.5) * 2 * half * 1.05) * TREE_W + (rnd() - 0.5) * 8;
