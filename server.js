@@ -574,7 +574,8 @@ function createApp() {
 
   app.post('/santa/api/trees', requireGodApi, wrap(async (req, res) => {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
+    if (!name) return res.status(400).json({ error: 'name_required' });
+    if (name.length > 48) return res.status(400).json({ error: 'name_too_long' });
     const slug = await uniqueSlug();
     const password = genPassword();
     const r = await pool.query(
@@ -592,7 +593,8 @@ function createApp() {
     const existing = cur.rows[0];
 
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : existing.name;
-    if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
+    if (!name) return res.status(400).json({ error: 'name_required' });
+    if (name.length > 48) return res.status(400).json({ error: 'name_too_long' });
 
     const slug = existing.slug;
 

@@ -271,7 +271,7 @@
       <form id="createForm" class="create-row">
         <div class="field">
           <label for="newName">Название</label>
-          <input id="newName" name="name" type="text" maxlength="80" placeholder="Например: Ёлка в офисе" required>
+          <input id="newName" name="name" type="text" maxlength="48" placeholder="Например: Ёлка в офисе" required>
         </div>
         <button class="btn primary" id="createBtn" type="submit">Создать ёлку</button>
       </form>
@@ -344,6 +344,7 @@
       function errorText(code) {
         switch (code) {
           case 'name_required': return 'Укажите название ёлки.';
+          case 'name_too_long': return 'Название ёлки — не более 48 символов.';
           case 'invalid_slug': return 'Ручка URL: латинские буквы, цифры и дефис, от 2 до 40 символов.';
           case 'slug_taken': return 'Такая ручка URL уже занята — выберите другую.';
           case 'invalid_password': return 'Пароль админки — от 4 до 100 символов.';
@@ -479,7 +480,7 @@
 
         const editRow = document.createElement('div');
         editRow.className = 'edit-row';
-        const nameInput = makeInput(tree.name, { maxlength: 80 });
+        const nameInput = makeInput(tree.name, { maxlength: 48 });
         const slugInput = makeInput(tree.slug, { readonly: 'readonly', spellcheck: 'false', autocapitalize: 'off' });
         editRow.append(makeField('Название', nameInput), makeField('Ручка URL (генерируется)', slugInput));
 
