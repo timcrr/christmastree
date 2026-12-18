@@ -9,14 +9,19 @@
 </head>
 <body>
   <canvas id="snow" aria-hidden="true"></canvas>
+  <header class="titlebar">
+    <h1 class="kiosk-title" id="treeTitle">__TITLE__</h1>
+  </header>
   <div class="scene">
     <div class="stage" id="stage">
       <img class="tree" src="/tree.png" alt="__TITLE__" draggable="false">
     </div>
   </div>
 
+  <nav class="pages hidden" id="pagesNav" aria-label="Страницы ёлки"></nav>
+
   <aside class="qr-panel">
-    <h1 class="panel-title" id="treeTitle">__TITLE__</h1>
+    <h1 class="panel-title">__TITLE__</h1>
     <p class="panel-sub">Станьте игрушкой на нашей ёлке</p>
     <div class="qr-box" id="qrBox" aria-label="QR-код"></div>
     <p class="qr-hint">Наведите камеру телефона на QR-код</p>

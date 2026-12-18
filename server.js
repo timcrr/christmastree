@@ -51,7 +51,7 @@ function generateSlots() {
     const half = halfTop + (halfBottom - halfTop) * Math.pow(t, 1.08);
     const d = 74 + 18 * t;
     const usable = 2 * half * TREE_W * 0.99;
-    const count = Math.max(1, Math.floor(usable / (d * 1.32)));
+    const count = Math.max(1, Math.floor(usable / (d * 1.36)));
     for (let i = 0; i < count; i++) {
       const frac = count === 1 ? 0.5 + (rnd() - 0.5) * 0.18 : (i + 0.5) / count;
       const cx = (centerX + (frac - 0.5) * 2 * half * 1.05) * TREE_W + (rnd() - 0.5) * 8;
@@ -249,6 +249,9 @@ function revokeTreeSessions(treeId) {
 
 function serializePhoto(row) {
   const idx = row.slot_index;
+  const perPage = SLOTS.length;
+  const page = Math.floor(idx / perPage);
+  const localIndex = idx % perPage;
   return {
     id: row.id,
     url: `/photos/${row.filename}`,
@@ -256,7 +259,10 @@ function serializePhoto(row) {
     name: row.person_name,
     slotIndex: idx,
     index: idx,
-    slot: slotForIndex(idx),
+    page,
+    pageIndex: page,
+    localIndex,
+    slot: slotForIndex(localIndex),
     createdAt: new Date(row.created_at).getTime(),
     wishCount: row.wish_count != null ? Number(row.wish_count) : 0,
   };
@@ -746,12 +752,16 @@ function createApp() {
 
   app.get('/:slug/api/state', loadTree, wrap(async (req, res) => {
     const rows = await getPhotos(req.tree.id);
+    const photos = rows.map(serializePhoto);
+    const pagesCount = photos.reduce((max, p) => Math.max(max, p.page + 1), 1);
     res.json({
       tree: { name: req.tree.name, slug: req.tree.slug, width: TREE_W, height: TREE_H },
       name: req.tree.name,
       slug: req.tree.slug,
-      photos: rows.map(serializePhoto),
+      photos,
       slotsCount: SLOTS.length,
+      perPage: SLOTS.length,
+      pagesCount,
     });
   }));
 

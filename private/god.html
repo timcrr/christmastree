@@ -168,6 +168,23 @@
     .card-actions .spacer { flex: 1 1 auto; }
     .card-msg { font-size: 12.5px; color: #ffc0b0; min-height: 0; }
     .hint { font-size: 11.5px; color: rgba(255, 236, 208, 0.5); }
+    .copy-row { display: flex; flex-direction: column; gap: 5px; }
+    .copy-label { font-size: 11.5px; color: rgba(255, 236, 208, 0.62); padding-left: 4px; }
+    .copy-row-inner { display: flex; gap: 8px; align-items: center; }
+    .copy-row-inner input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 214, 128, 0.28);
+      background: rgba(0, 0, 0, 0.25);
+      color: #ffe2a8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      outline: none;
+    }
+    .copy-row-inner .btn { flex: 0 0 auto; }
+
     .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 18px; }
     .modal.hidden { display: none; }
     .modal-backdrop { position: absolute; inset: 0; background: rgba(5, 1, 2, 0.72); backdrop-filter: blur(4px); }
@@ -365,6 +382,50 @@
         return wrap;
       }
 
+      function makeCopyRow(labelText, url) {
+        const wrap = document.createElement('div');
+        wrap.className = 'copy-row';
+        const label = document.createElement('div');
+        label.className = 'copy-label';
+        label.textContent = labelText;
+        const row = document.createElement('div');
+        row.className = 'copy-row-inner';
+        const input = makeInput(url, { readonly: 'readonly', spellcheck: 'false' });
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn ghost small';
+        btn.textContent = 'Копировать';
+        let timer = null;
+        btn.addEventListener('click', async () => {
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(url);
+            ok = true;
+          } catch (_) {}
+          if (!ok) {
+            try {
+              input.focus();
+              input.select();
+              ok = document.execCommand('copy');
+            } catch (_) {}
+          }
+          if (ok) {
+            btn.textContent = 'Скопировано';
+          } else {
+            input.focus();
+            input.select();
+            btn.textContent = 'Выделить';
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            btn.textContent = 'Копировать';
+          }, 1600);
+        });
+        row.append(input, btn);
+        wrap.append(label, row);
+        return wrap;
+      }
+
       function makeInput(value, attrs) {
         const input = document.createElement('input');
         input.type = 'text';
@@ -435,9 +496,8 @@
         passRow.className = 'pass-row';
         passRow.append(pwWrap, regenBtn);
 
-        const hint = document.createElement('div');
-        hint.className = 'hint';
-        hint.textContent = 'Ссылка для QR и гостей: ' + absoluteUrl(`/${tree.slug}/photo`);
+        const treeUrlRow = makeCopyRow('Ссылка на ёлку', absoluteUrl(`/${tree.slug}/`));
+        const photoUrlRow = makeCopyRow('Ссылка для QR и гостей', absoluteUrl(`/${tree.slug}/photo`));
 
         const actions = document.createElement('div');
         actions.className = 'card-actions';
@@ -515,7 +575,7 @@
           }
         });
 
-        card.append(head, stats, links, divider, editRow, passRow, hint, actions, msg);
+        card.append(head, stats, links, divider, treeUrlRow, photoUrlRow, editRow, passRow, actions, msg);
         return card;
       }
 
@@ -558,9 +618,10 @@
             const meta = document.createElement('div');
             meta.className = 'photo-meta';
             const wc = Number(photo.wishCount || 0);
-            const place = (typeof photo.slotIndex === 'number' ? photo.slotIndex : photo.index) + 1;
+            const pg = (typeof photo.page === 'number' ? photo.page : 0) + 1;
+            const localIdx = (typeof photo.localIndex === 'number' ? photo.localIndex : photo.slotIndex) + 1;
             const dateStr = new Date(photo.createdAt).toLocaleString('ru-RU');
-            meta.textContent = `Место №${place} · Пожеланий: ${wc} · ${dateStr}`;
+            meta.textContent = `Стр. ${pg} · Место №${localIdx} · Пожеланий: ${wc} · ${dateStr}`;
 
             const del = document.createElement('button');
             del.type = 'button';

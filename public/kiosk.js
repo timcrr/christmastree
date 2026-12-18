@@ -5,10 +5,15 @@
   const countEl = document.getElementById('count');
   const countLabel = document.getElementById('countLabel');
   const treeTitle = document.getElementById('treeTitle');
-  const ornaments = new Map();
+  const pagesNav = document.getElementById('pagesNav');
 
   const basePath = new URL(document.baseURI).pathname;
   const slug = basePath.split('/').filter(Boolean)[0] || '';
+
+  let perPage = 40;
+  let currentPage = 0;
+  const allPhotos = new Map();
+  const ornaments = new Map();
 
   if (new URLSearchParams(location.search).has('view')) {
     document.body.classList.add('viewer');
@@ -22,14 +27,41 @@
     return forms[2];
   }
 
+  function pagesCount() {
+    let maxPage = 0;
+    for (const p of allPhotos.values()) {
+      const pg = typeof p.page === 'number' ? p.page : 0;
+      if (pg > maxPage) maxPage = pg;
+    }
+    return maxPage + 1;
+  }
+
+  function fitTitle() {
+    if (!treeTitle) return;
+    const bar = treeTitle.parentElement;
+    if (!bar) return;
+    const avail = Math.max(80, bar.clientWidth - 36);
+    treeTitle.style.fontSize = '';
+    treeTitle.style.maxWidth = 'none';
+    const baseSize = parseFloat(getComputedStyle(treeTitle).fontSize) || 32;
+    let size = baseSize;
+    while (size > 12) {
+      treeTitle.style.fontSize = `${size}px`;
+      if (treeTitle.getBoundingClientRect().width <= avail) break;
+      size -= 1;
+    }
+    treeTitle.style.maxWidth = '';
+  }
+
   function updateCount() {
-    const n = ornaments.size;
+    const n = allPhotos.size;
     countEl.textContent = String(n);
     countLabel.textContent = plural(n, ['игрушка на ёлке', 'игрушки на ёлке', 'игрушек на ёлке']);
   }
 
   function addOrnament(photo, animate) {
     if (!photo || !photo.slot || ornaments.has(photo.id)) return;
+    if ((typeof photo.page === 'number' ? photo.page : 0) !== currentPage) return;
     const s = photo.slot;
     const el = document.createElement('a');
     el.className = 'ornament';
@@ -40,7 +72,7 @@
     el.style.top = `${(s.cy / 1278) * 100}%`;
     el.style.width = `${((s.d / 0.92) / 1231) * 100}%`;
 
-    const seed = (photo.index || ornaments.size) * 1.73;
+    const seed = (photo.slotIndex || 0) * 1.73;
     const inner = document.createElement('div');
     inner.className = `ornament-swing ${animate ? 'entering' : 'idle'}`;
     inner.style.setProperty('--sway-dur', `${(4.4 + (seed % 2.3)).toFixed(2)}s`);
@@ -50,22 +82,80 @@
     el.appendChild(inner);
     stage.appendChild(el);
     ornaments.set(photo.id, el);
-    updateCount();
   }
 
   function removeOrnament(id) {
     const el = ornaments.get(id);
     if (!el) return;
     ornaments.delete(id);
-    updateCount();
     el.classList.add('leaving');
     setTimeout(() => el.remove(), 520);
   }
 
-  function removeAll() {
+  function clearStageOrnaments() {
     for (const el of ornaments.values()) el.remove();
     ornaments.clear();
+  }
+
+  function updatePagesNav() {
+    const total = pagesCount();
+    if (currentPage >= total) currentPage = total - 1;
+    if (currentPage < 0) currentPage = 0;
+
+    if (total <= 1) {
+      pagesNav.classList.add('hidden');
+      pagesNav.innerHTML = '';
+      return;
+    }
+    pagesNav.classList.remove('hidden');
+    pagesNav.innerHTML = '';
+
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.className = 'page-btn arrow';
+    prev.textContent = '‹';
+    prev.setAttribute('aria-label', 'Предыдущая страница');
+    prev.disabled = currentPage === 0;
+    prev.addEventListener('click', () => goToPage(currentPage - 1));
+    pagesNav.appendChild(prev);
+
+    for (let i = 0; i < total; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `page-btn${i === currentPage ? ' active' : ''}`;
+      btn.textContent = String(i + 1);
+      const pageCount = Array.from(allPhotos.values()).filter((p) => (p.page || 0) === i).length;
+      btn.title = `Страница ${i + 1} — ${pageCount} ${plural(pageCount, ['игрушка', 'игрушки', 'игрушек'])}`;
+      btn.addEventListener('click', () => goToPage(i));
+      pagesNav.appendChild(btn);
+    }
+
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'page-btn arrow';
+    next.textContent = '›';
+    next.setAttribute('aria-label', 'Следующая страница');
+    next.disabled = currentPage === total - 1;
+    next.addEventListener('click', () => goToPage(currentPage + 1));
+    pagesNav.appendChild(next);
+  }
+
+  function renderPage() {
+    clearStageOrnaments();
+    for (const photo of allPhotos.values()) {
+      const pg = typeof photo.page === 'number' ? photo.page : 0;
+      if (pg === currentPage) addOrnament(photo, false);
+    }
     updateCount();
+    updatePagesNav();
+  }
+
+  function goToPage(page) {
+    const total = pagesCount();
+    const clamped = Math.max(0, Math.min(total - 1, page));
+    if (clamped === currentPage) return;
+    currentPage = clamped;
+    renderPage();
   }
 
   async function loadQR() {
@@ -86,8 +176,12 @@
       if (data.name) {
         document.title = data.name;
         if (treeTitle) treeTitle.textContent = data.name;
+        fitTitle();
       }
-      for (const photo of data.photos || []) addOrnament(photo, false);
+      if (data.perPage) perPage = data.perPage;
+      allPhotos.clear();
+      for (const photo of data.photos || []) allPhotos.set(photo.id, photo);
+      renderPage();
     } catch (_) {}
   }
 
@@ -103,20 +197,44 @@
         return;
       }
       if (msg.type === 'state') {
-        removeAll();
-        for (const photo of msg.photos || []) addOrnament(photo, false);
+        allPhotos.clear();
+        for (const photo of msg.photos || []) allPhotos.set(photo.id, photo);
+        renderPage();
       } else if (msg.type === 'photo') {
-        addOrnament(msg.photo, true);
+        const photo = msg.photo;
+        if (!photo) return;
+        allPhotos.set(photo.id, photo);
+        updateCount();
+        updatePagesNav();
+        if ((photo.page || 0) === currentPage) addOrnament(photo, true);
       } else if (msg.type === 'remove') {
+        if (!allPhotos.has(msg.id)) return;
+        allPhotos.delete(msg.id);
         removeOrnament(msg.id);
+        updateCount();
+        updatePagesNav();
       } else if (msg.type === 'reset') {
-        removeAll();
+        allPhotos.clear();
+        currentPage = 0;
+        renderPage();
       }
     };
 
     ws.onclose = () => setTimeout(connectWS, 1200);
     ws.onerror = () => ws.close();
   }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (pagesCount() <= 1) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      goToPage(currentPage - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      goToPage(currentPage + 1);
+    }
+  });
 
   const canvas = document.getElementById('snow');
   const ctx = canvas.getContext('2d');
@@ -164,8 +282,12 @@
     requestAnimationFrame(tick);
   }
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => {
+    resize();
+    fitTitle();
+  });
   resize();
+  fitTitle();
   requestAnimationFrame(tick);
 
   loadQR();

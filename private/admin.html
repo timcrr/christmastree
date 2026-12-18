@@ -210,7 +210,9 @@
           nameEl.textContent = photo.personName || 'Гость';
           const num = document.createElement('div');
           num.className = 'place';
-          num.textContent = `Место №${(typeof photo.slotIndex === 'number' ? photo.slotIndex : photo.index) + 1}`;
+          const pg = (typeof photo.page === 'number' ? photo.page : 0) + 1;
+          const localIdx = typeof photo.localIndex === 'number' ? photo.localIndex : photo.slotIndex;
+          num.textContent = `Стр. ${pg} · Место №${localIdx + 1}`;
           const wishCount = document.createElement('div');
           wishCount.className = 'wishes';
           const wc = Number(photo.wishCount || 0);
