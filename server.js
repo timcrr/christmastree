@@ -518,7 +518,6 @@ function createApp() {
     await pool.query('SELECT 1');
     res.json({ ok: true });
   }));
-  app.get('/favicon.ico', (req, res) => res.status(204).end());
   app.get('/tree.png', (req, res) => res.sendFile(path.join(__dirname, 'tree.png')));
   app.use('/photos', express.static(PHOTOS_DIR, { maxAge: '1y', immutable: true }));
   app.get('/', (req, res) => res.redirect('/santa'));
