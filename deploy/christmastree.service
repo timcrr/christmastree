@@ -1,0 +1,30 @@
+# /etc/systemd/system/christmastree.service
+# PUBLIC_URL is optional: by default the QR uses the address you opened the kiosk with.
+# Set it explicitly only if needed, e.g. Environment=PUBLIC_URL=http://203.0.113.10
+# Change ADMIN_PASSWORD to your own value, then:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now christmastree
+
+[Unit]
+Description=Christmas Tree Kiosk (QR selfie ornaments)
+After=network.target
+
+[Service]
+Type=simple
+User=christmastree
+Group=christmastree
+WorkingDirectory=/opt/christmastree
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+# Environment=PUBLIC_URL=http://YOUR_SERVER_IP
+Environment=ADMIN_LOGIN=admin
+Environment=ADMIN_PASSWORD=secureadmin
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

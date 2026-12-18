@@ -1,0 +1,115 @@
+services:
+  # PostgreSQL: trees, photos metadata, wishes.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tree}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tree_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-tree}
+    volumes:
+      - tree_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    expose:
+      - "5432"
+
+  # Node app: serves kiosk, /photo, /admin, /santa, API and WebSocket.
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://${POSTGRES_USER:-tree}:${POSTGRES_PASSWORD:-tree_secret}@postgres:5432/${POSTGRES_DB:-tree}
+      GOD_LOGIN: ${GOD_LOGIN:-admin}
+      GOD_PASSWORD: ${GOD_PASSWORD:-secureadmin}
+      # Optional password for the default tree (slug /tree) created on first start.
+      DEFAULT_TREE_PASSWORD: ${DEFAULT_TREE_PASSWORD:-}
+      # Base URL encoded into the QR code. Leave empty to auto-detect from
+      # the address the kiosk page was opened with.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    expose:
+      - "3000"
+    volumes:
+      # Named volume keeps photos across rebuilds; on first start it is
+      # seeded from ./data baked into the image (40 demo ornaments).
+      - tree_data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Nginx web server: public entry point (HTTP 80, HTTPS 443).
+  # Starts with HTTP-only config and switches to HTTPS by itself as soon as
+  # certbot has issued the certificate.
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      # Hostname the certificate is issued for (sslip.io resolves to the IP).
+      TREE_HOST: ${TREE_HOST:-185.149.146.91.sslip.io}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx-http.conf:/templates/nginx-http.conf:ro
+      - ./deploy/nginx-ssl.conf:/templates/nginx-ssl.conf:ro
+      - ./deploy/nginx-ssl-entrypoint.sh:/docker-entrypoint.d/40-tree-ssl.sh:ro
+      - certbot_conf:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+
+  # Certbot: issues the Let's Encrypt certificate via HTTP-01 webroot and
+  # re-checks/renews it twice a day.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    environment:
+      TREE_HOST: ${TREE_HOST:-185.149.146.91.sslip.io}
+      CERT_EMAIL: ${CERT_EMAIL:-}
+    volumes:
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -u
+        EMAIL_ARGS="--register-unsafely-without-email"
+        if [ -n "$$CERT_EMAIL" ]; then EMAIL_ARGS="--email $$CERT_EMAIL"; fi
+        while true; do
+          if certbot certonly --webroot -w /var/www/certbot -d "$$TREE_HOST" \
+              --agree-tos --non-interactive --keep-until-expiring $$EMAIL_ARGS; then
+            sleep 43200
+          else
+            sleep 60
+          fi
+        done
+
+  # Optional npm helper: runs npm inside a container against ./ (no Node/npm on host).
+  # Usage example: docker compose run --rm npm ci --omit=dev
+  npm:
+    image: node:22-alpine
+    profiles: ["tools"]
+    working_dir: /app
+    entrypoint: ["npm"]
+    volumes:
+      - .:/app
+
+volumes:
+  tree_data:
+  tree_pg:
+  certbot_conf:
+  certbot_www:

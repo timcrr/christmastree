@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Панель Санты — управление ёлками</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #fff3dc;
+      background: radial-gradient(ellipse at 50% 0%, #4e0c12 0%, #240407 46%, #0d0102 100%) fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 56px; }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .titles { flex: 1 1 240px; }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 28px;
+      background: linear-gradient(180deg, #fff6d4, #f3c35c 55%, #c98a1c);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .subtitle { margin: 4px 0 0; font-size: 13px; color: rgba(255, 236, 208, 0.72); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn.primary {
+      color: #3d0a0a;
+      background: linear-gradient(150deg, #fff0b8, #eab640 50%, #c1851a);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
+    }
+    .btn.ghost {
+      color: #ffe6b8;
+      background: rgba(255, 224, 160, 0.07);
+      border-color: rgba(255, 214, 128, 0.38);
+    }
+    .btn.danger {
+      color: #ffd6cc;
+      background: rgba(200, 45, 35, 0.25);
+      border-color: rgba(255, 110, 90, 0.55);
+    }
+    .btn.small { padding: 8px 13px; font-size: 12px; }
+
+    .panel {
+      padding: 18px 18px 16px;
+      border-radius: 22px;
+      background: linear-gradient(160deg, rgba(92, 12, 17, 0.62), rgba(30, 4, 7, 0.7));
+      border: 1px solid rgba(255, 214, 128, 0.3);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+      margin-bottom: 22px;
+    }
+    .panel h2 {
+      margin: 0 0 12px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 20px;
+      color: #ffe2a8;
+      font-weight: 600;
+    }
+    .create-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 5px; flex: 1 1 220px; min-width: 0; }
+    .field.narrow { flex: 0 1 240px; }
+    .field label { font-size: 12px; color: rgba(255, 236, 208, 0.72); padding-left: 4px; }
+    .field input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 214, 128, 0.32);
+      background: rgba(10, 2, 3, 0.5);
+      color: #fff6e6;
+      font: inherit;
+      font-size: 14.5px;
+      outline: none;
+    }
+    .field input::placeholder { color: rgba(255, 236, 208, 0.38); }
+    .field input:focus { border-color: rgba(255, 214, 128, 0.85); box-shadow: 0 0 0 3px rgba(255, 196, 90, 0.14); }
+    .notice {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(90, 200, 120, 0.12);
+      border: 1px solid rgba(120, 220, 150, 0.4);
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #d9ffe3;
+      word-break: break-word;
+    }
+    .notice.hidden { display: none; }
+    .notice b { color: #fff; }
+    .notice code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 1px 6px;
+      border-radius: 6px;
+      color: #ffe2a8;
+    }
+    .status {
+      margin: 0 0 16px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255, 90, 70, 0.14);
+      border: 1px solid rgba(255, 120, 100, 0.4);
+      font-size: 13px;
+      color: #ffc0b0;
+    }
+    .status.hidden { display: none; }
+
+    .trees { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+    .tree-card {
+      padding: 18px;
+      border-radius: 22px;
+      background: linear-gradient(165deg, rgba(92, 12, 17, 0.62), rgba(28, 3, 6, 0.72));
+      border: 1px solid rgba(255, 214, 128, 0.26);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tree-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .tree-head h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 21px;
+      color: #ffe2a8;
+      word-break: break-word;
+    }
+    .slug-chip {
+      flex: 0 0 auto;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 220, 150, 0.12);
+      border: 1px solid rgba(255, 214, 128, 0.3);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: #ffd987;
+    }
+    .stats { font-size: 12.5px; color: rgba(255, 236, 208, 0.72); }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .links .btn { padding: 7px 12px; font-size: 12px; }
+    .divider { height: 1px; background: rgba(255, 214, 128, 0.18); }
+    .tree-card .field { flex: 1 1 auto; }
+    .edit-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .edit-row .field { flex: 1 1 140px; }
+    .pass-row { display: flex; gap: 8px; align-items: flex-end; }
+    .pass-row .field { flex: 1 1 auto; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .card-actions .spacer { flex: 1 1 auto; }
+    .card-msg { font-size: 12.5px; color: #ffc0b0; min-height: 0; }
+    .hint { font-size: 11.5px; color: rgba(255, 236, 208, 0.5); }
+    .empty {
+      padding: 44px 20px;
+      text-align: center;
+      border-radius: 20px;
+      border: 1px dashed rgba(255, 214, 128, 0.3);
+      color: rgba(255, 236, 208, 0.65);
+      font-size: 14px;
+    }
+    .empty.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="titles">
+        <h1>Панель Санты</h1>
+        <p class="subtitle">Создание и управление ёлками</p>
+      </div>
+      <form method="post" action="/santa/logout" style="margin:0">
+        <button class="btn ghost" type="submit">Выйти</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Новая ёлка</h2>
+      <form id="createForm" class="create-row">
+        <div class="field">
+          <label for="newName">Название</label>
+          <input id="newName" name="name" type="text" maxlength="80" placeholder="Например: Ёлка в офисе" required>
+        </div>
+        <div class="field narrow">
+          <label for="newSlug">Ручка URL (необязательно)</label>
+          <input id="newSlug" name="slug" type="text" maxlength="40" placeholder="например office" autocapitalize="off" spellcheck="false">
+        </div>
+        <button class="btn primary" id="createBtn" type="submit">Создать ёлку</button>
+      </form>
+      <div class="notice hidden" id="createNotice"></div>
+    </div>
+
+    <p class="status hidden" id="status"></p>
+    <div class="trees" id="trees"></div>
+    <div class="empty hidden" id="empty">Ёлок пока нет. Создайте первую!</div>
+  </div>
+
+  <script>
+    (function () {
+      const treesEl = document.getElementById('trees');
+      const emptyEl = document.getElementById('empty');
+      const statusEl = document.getElementById('status');
+      const createForm = document.getElementById('createForm');
+      const createBtn = document.getElementById('createBtn');
+      const createNotice = document.getElementById('createNotice');
+      const newName = document.getElementById('newName');
+      const newSlug = document.getElementById('newSlug');
+
+      const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+      function genPassword(len) {
+        const arr = new Uint32Array(len);
+        crypto.getRandomValues(arr);
+        let out = '';
+        for (let i = 0; i < len; i++) out += PASSWORD_ALPHABET[arr[i] % PASSWORD_ALPHABET.length];
+        return out;
+      }
+
+      function showStatus(text) {
+        statusEl.textContent = text;
+        statusEl.classList.remove('hidden');
+      }
+
+      function hideStatus() {
+        statusEl.classList.add('hidden');
+      }
+
+      function errorText(code) {
+        switch (code) {
+          case 'name_required': return 'Укажите название ёлки.';
+          case 'invalid_slug': return 'Ручка URL: латинские буквы, цифры и дефис, от 2 до 40 символов.';
+          case 'slug_taken': return 'Такая ручка URL уже занята — выберите другую.';
+          case 'invalid_password': return 'Пароль админки — от 4 до 100 символов.';
+          default: return 'Что-то пошло не так. Попробуйте ещё раз.';
+        }
+      }
+
+      async function api(url, options) {
+        const res = await fetch(url, options);
+        if (res.status === 401) {
+          location.href = '/santa/login';
+          throw new Error('unauthorized');
+        }
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {}
+        if (!res.ok) {
+          const err = new Error((data && data.error) || 'http_' + res.status);
+          err.code = data && data.error;
+          throw err;
+        }
+        return data;
+      }
+
+      function absoluteUrl(path) {
+        return `${location.origin}${path}`;
+      }
+
+      function makeField(labelText, inputEl) {
+        const wrap = document.createElement('div');
+        wrap.className = 'field';
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        wrap.append(label, inputEl);
+        return wrap;
+      }
+
+      function makeInput(value, attrs) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = value || '';
+        if (attrs) {
+          for (const [k, v] of Object.entries(attrs)) {
+            if (k === 'maxlength') input.maxLength = v;
+            else input.setAttribute(k, v);
+          }
+        }
+        return input;
+      }
+
+      function renderTree(tree) {
+        const card = document.createElement('div');
+        card.className = 'tree-card';
+        card.dataset.id = String(tree.id);
+
+        const head = document.createElement('div');
+        head.className = 'tree-head';
+        const h2 = document.createElement('h2');
+        h2.textContent = tree.name;
+        const chip = document.createElement('span');
+        chip.className = 'slug-chip';
+        chip.textContent = '/' + tree.slug;
+        head.append(h2, chip);
+
+        const stats = document.createElement('div');
+        stats.className = 'stats';
+        stats.textContent = `Игрушек: ${tree.photoCount || 0} · Пожеланий: ${tree.wishCount || 0}`;
+
+        const links = document.createElement('div');
+        links.className = 'links';
+        const linkDefs = [
+          ['Ёлка', `/${tree.slug}/`],
+          ['Фото', `/${tree.slug}/photo`],
+          ['Админка', `/${tree.slug}/admin`],
+        ];
+        for (const [text, href] of linkDefs) {
+          const a = document.createElement('a');
+          a.className = 'btn ghost';
+          a.href = href;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = text;
+          links.appendChild(a);
+        }
+
+        const divider = document.createElement('div');
+        divider.className = 'divider';
+
+        const editRow = document.createElement('div');
+        editRow.className = 'edit-row';
+        const nameInput = makeInput(tree.name, { maxlength: 80 });
+        const slugInput = makeInput(tree.slug, { maxlength: 40, spellcheck: 'false', autocapitalize: 'off' });
+        editRow.append(makeField('Название', nameInput), makeField('Ручка URL', slugInput));
+
+        const pwInput = makeInput(tree.adminPassword, { maxlength: 100, spellcheck: 'false', autocapitalize: 'off' });
+        const pwWrap = makeField('Пароль админки (логин: admin)', pwInput);
+        const regenBtn = document.createElement('button');
+        regenBtn.type = 'button';
+        regenBtn.className = 'btn ghost small';
+        regenBtn.textContent = 'Новый пароль';
+        regenBtn.addEventListener('click', () => {
+          pwInput.value = genPassword(12);
+        });
+        const passRow = document.createElement('div');
+        passRow.className = 'pass-row';
+        passRow.append(pwWrap, regenBtn);
+
+        const hint = document.createElement('div');
+        hint.className = 'hint';
+        hint.textContent = 'Ссылка для QR и гостей: ' + absoluteUrl(`/${tree.slug}/photo`);
+
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn primary small';
+        saveBtn.textContent = 'Сохранить';
+
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn ghost small';
+        resetBtn.textContent = 'Сбросить игрушки';
+
+        const spacer = document.createElement('div');
+        spacer.className = 'spacer';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn danger small';
+        delBtn.textContent = 'Удалить ёлку';
+
+        const msg = document.createElement('div');
+        msg.className = 'card-msg';
+
+        actions.append(saveBtn, resetBtn, spacer, delBtn);
+
+        saveBtn.addEventListener('click', async () => {
+          msg.textContent = '';
+          saveBtn.disabled = true;
+          try {
+            await api(`/santa/api/trees/${tree.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: nameInput.value.trim(),
+                slug: slugInput.value.trim().toLowerCase(),
+                adminPassword: pwInput.value.trim(),
+              }),
+            });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = errorText(err.code || err.message);
+          } finally {
+            saveBtn.disabled = false;
+          }
+        });
+
+        resetBtn.addEventListener('click', async () => {
+          if (!confirm(`Удалить все игрушки с ёлки «${tree.name}»?`)) return;
+          resetBtn.disabled = true;
+          try {
+            await api(`/santa/api/trees/${tree.id}/reset`, { method: 'POST' });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось сбросить игрушки.';
+            resetBtn.disabled = false;
+          }
+        });
+
+        delBtn.addEventListener('click', async () => {
+          if (!confirm(`Удалить ёлку «${tree.name}» вместе со всеми игрушками и пожеланиями? Это действие нельзя отменить.`)) return;
+          delBtn.disabled = true;
+          try {
+            await api(`/santa/api/trees/${tree.id}`, { method: 'DELETE' });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось удалить ёлку.';
+            delBtn.disabled = false;
+          }
+        });
+
+        card.append(head, stats, links, divider, editRow, passRow, hint, actions, msg);
+        return card;
+      }
+
+      async function load(silent) {
+        if (!silent) hideStatus();
+        try {
+          const data = await api('/santa/api/trees');
+          const trees = data.trees || [];
+          treesEl.innerHTML = '';
+          for (const tree of trees) treesEl.appendChild(renderTree(tree));
+          emptyEl.classList.toggle('hidden', trees.length > 0);
+        } catch (err) {
+          if (err.message !== 'unauthorized') showStatus('Не удалось загрузить список ёлок.');
+        }
+      }
+
+      createForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideStatus();
+        createNotice.classList.add('hidden');
+        const name = newName.value.trim();
+        if (!name) {
+          newName.focus();
+          return;
+        }
+        createBtn.disabled = true;
+        try {
+          const data = await api('/santa/api/trees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, slug: newSlug.value.trim() }),
+          });
+          const t = data.tree;
+          createNotice.innerHTML = '';
+          const addText = (text) => createNotice.appendChild(document.createTextNode(text));
+          const addBold = (text) => {
+            const b = document.createElement('b');
+            b.textContent = text;
+            createNotice.appendChild(b);
+          };
+          const addCode = (text) => {
+            const c = document.createElement('code');
+            c.textContent = text;
+            createNotice.appendChild(c);
+          };
+          addText('Ёлка ');
+          addBold(t.name);
+          addText(' создана. Ручка: ');
+          addCode('/' + t.slug);
+          addText('. Админка: ');
+          addCode(`/${t.slug}/admin`);
+          addText(' — логин ');
+          addCode('admin');
+          addText(', пароль ');
+          addCode(t.adminPassword);
+          addText('. Ссылка для QR: ');
+          addCode(absoluteUrl(`/${t.slug}/photo`));
+          createNotice.classList.remove('hidden');
+          newName.value = '';
+          newSlug.value = '';
+          await load(true);
+        } catch (err) {
+          if (err.message !== 'unauthorized') showStatus(errorText(err.code || err.message));
+        } finally {
+          createBtn.disabled = false;
+        }
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>

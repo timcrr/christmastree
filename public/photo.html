@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b0509">
+  <base href="__BASE__/">
+  <title>__TITLE__ — фото на ёлку</title>
+  <link rel="stylesheet" href="/photo.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>__TITLE__</h1>
+      <p>Сфотографируйтесь — и ваша фотография станет игрушкой на ёлке</p>
+    </header>
+
+    <main class="main">
+      <section id="cameraView" class="view">
+        <div class="name-field" id="nameField">
+          <label for="personName">Ваше имя</label>
+          <input id="personName" type="text" maxlength="60" autocomplete="name" placeholder="Как вас подписать на игрушке?">
+        </div>
+        <div class="frame">
+          <div class="frame-inner">
+            <video id="video" playsinline autoplay muted></video>
+            <div class="frame-hint" id="frameHint">Смотрите в камеру</div>
+            <div class="countdown" id="countdown" aria-live="assertive"></div>
+          </div>
+        </div>
+
+        <p class="cam-error hidden" id="camError"></p>
+
+        <div class="controls" id="controls">
+          <button class="shutter" id="shootBtn" type="button" aria-label="Сделать фото"></button>
+        </div>
+
+        <div class="sub-controls" id="subControls">
+          <button class="text-btn" id="switchBtn" type="button">Сменить камеру</button>
+          <span class="dot">·</span>
+          <label class="text-btn" for="galleryInput">Из галереи</label>
+        </div>
+
+        <label class="fallback-btn hidden" id="fallbackWrap" for="fileInput">Сделать фото</label>
+
+        <input id="fileInput" type="file" accept="image/*" capture="user" hidden>
+        <input id="galleryInput" type="file" accept="image/*" hidden>
+      </section>
+
+      <section id="previewView" class="view hidden">
+        <div class="preview-ornament" id="previewOrnament"></div>
+        <p class="preview-text">Нравится кадр?</p>
+        <p class="send-error hidden" id="sendError">Не получилось отправить фото. Попробуйте ещё раз.</p>
+        <div class="actions">
+          <button class="btn ghost" id="retakeBtn" type="button">Переснять</button>
+          <button class="btn primary" id="uploadBtn" type="button">Повесить на ёлку</button>
+        </div>
+      </section>
+
+      <section id="successView" class="view hidden">
+        <div class="success-glow"></div>
+        <div class="preview-ornament success-ornament" id="successOrnament"></div>
+        <h2 class="success-title">Готово!</h2>
+        <p class="success-text">Ваша игрушка уже висит на ёлке.<br>Посмотрите на большой экран!</p>
+        <div class="actions column">
+          <a class="btn primary" href="./?view=1">Посмотреть ёлку</a>
+          <a class="btn ghost hidden" id="openMineBtn" href="#">Открыть мою игрушку</a>
+          <button class="btn ghost" id="againBtn" type="button">Сфотографироваться ещё раз</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">Фото появится на большом экране с ёлкой</footer>
+  </div>
+
+  <script src="/ornament.js"></script>
+  <script src="/photo.js"></script>
+</body>
+</html>
