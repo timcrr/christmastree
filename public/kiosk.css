@@ -98,13 +98,13 @@ body {
   pointer-events: none;
 }
 
-/* Round clickable area covering only the ornament ball (not the string) */
+/* Round clickable area around the ornament ball (larger than the visual ball, no overlaps) */
 .ornament-hit {
   position: absolute;
-  left: 5%;
-  top: 51.3%;
-  width: 90%;
-  height: 41%;
+  left: -9.8%;
+  top: 44.6%;
+  width: 119.6%;
+  height: 54.4%;
   border-radius: 50%;
   pointer-events: auto;
   cursor: pointer;

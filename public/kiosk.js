@@ -82,6 +82,11 @@
     const hit = document.createElement('span');
     hit.className = 'ornament-hit';
     hit.setAttribute('aria-hidden', 'true');
+    hit.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.location.href = el.href;
+    });
     el.append(inner, hit);
     stage.appendChild(el);
     ornaments.set(photo.id, el);
