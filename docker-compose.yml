@@ -80,6 +80,8 @@ services:
     environment:
       TREE_HOST: ${TREE_HOST:-185.149.146.91.sslip.io}
       CERT_EMAIL: ${CERT_EMAIL:-}
+      # Optional extra hostname included in the same certificate, e.g. www.newyeartree.ru
+      CERT_EXTRA_DOMAIN: ${CERT_EXTRA_DOMAIN:-}
     volumes:
       - certbot_conf:/etc/letsencrypt
       - certbot_www:/var/www/certbot
@@ -89,8 +91,10 @@ services:
         set -u
         EMAIL_ARGS="--register-unsafely-without-email"
         if [ -n "$$CERT_EMAIL" ]; then EMAIL_ARGS="--email $$CERT_EMAIL"; fi
+        EXTRA_ARGS=""
+        if [ -n "$$CERT_EXTRA_DOMAIN" ]; then EXTRA_ARGS="-d $$CERT_EXTRA_DOMAIN"; fi
         while true; do
-          if certbot certonly --webroot -w /var/www/certbot -d "$$TREE_HOST" \
+          if certbot certonly --webroot -w /var/www/certbot -d "$$TREE_HOST" $$EXTRA_ARGS \
               --agree-tos --non-interactive --keep-until-expiring $$EMAIL_ARGS; then
             sleep 43200
           else

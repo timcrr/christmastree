@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Панель Санты — управление ёлками</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; min-height: 100%; }
@@ -168,6 +172,23 @@
     .card-actions .spacer { flex: 1 1 auto; }
     .card-msg { font-size: 12.5px; color: #ffc0b0; min-height: 0; }
     .hint { font-size: 11.5px; color: rgba(255, 236, 208, 0.5); }
+    .copy-row { display: flex; flex-direction: column; gap: 5px; }
+    .copy-label { font-size: 11.5px; color: rgba(255, 236, 208, 0.62); padding-left: 4px; }
+    .copy-row-inner { display: flex; gap: 8px; align-items: center; }
+    .copy-row-inner input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 214, 128, 0.28);
+      background: rgba(0, 0, 0, 0.25);
+      color: #ffe2a8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      outline: none;
+    }
+    .copy-row-inner .btn { flex: 0 0 auto; }
+
     .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 18px; }
     .modal.hidden { display: none; }
     .modal-backdrop { position: absolute; inset: 0; background: rgba(5, 1, 2, 0.72); backdrop-filter: blur(4px); }
@@ -254,7 +275,7 @@
       <form id="createForm" class="create-row">
         <div class="field">
           <label for="newName">Название</label>
-          <input id="newName" name="name" type="text" maxlength="80" placeholder="Например: Ёлка в офисе" required>
+          <input id="newName" name="name" type="text" maxlength="48" placeholder="Например: Ёлка в офисе" required>
         </div>
         <button class="btn primary" id="createBtn" type="submit">Создать ёлку</button>
       </form>
@@ -327,6 +348,7 @@
       function errorText(code) {
         switch (code) {
           case 'name_required': return 'Укажите название ёлки.';
+          case 'name_too_long': return 'Название ёлки — не более 48 символов.';
           case 'invalid_slug': return 'Ручка URL: латинские буквы, цифры и дефис, от 2 до 40 символов.';
           case 'slug_taken': return 'Такая ручка URL уже занята — выберите другую.';
           case 'invalid_password': return 'Пароль админки — от 4 до 100 символов.';
@@ -365,6 +387,50 @@
         return wrap;
       }
 
+      function makeCopyRow(labelText, url) {
+        const wrap = document.createElement('div');
+        wrap.className = 'copy-row';
+        const label = document.createElement('div');
+        label.className = 'copy-label';
+        label.textContent = labelText;
+        const row = document.createElement('div');
+        row.className = 'copy-row-inner';
+        const input = makeInput(url, { readonly: 'readonly', spellcheck: 'false' });
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn ghost small';
+        btn.textContent = 'Копировать';
+        let timer = null;
+        btn.addEventListener('click', async () => {
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(url);
+            ok = true;
+          } catch (_) {}
+          if (!ok) {
+            try {
+              input.focus();
+              input.select();
+              ok = document.execCommand('copy');
+            } catch (_) {}
+          }
+          if (ok) {
+            btn.textContent = 'Скопировано';
+          } else {
+            input.focus();
+            input.select();
+            btn.textContent = 'Выделить';
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            btn.textContent = 'Копировать';
+          }, 1600);
+        });
+        row.append(input, btn);
+        wrap.append(label, row);
+        return wrap;
+      }
+
       function makeInput(value, attrs) {
         const input = document.createElement('input');
         input.type = 'text';
@@ -392,9 +458,10 @@
         chip.textContent = '/' + tree.slug;
         head.append(h2, chip);
 
+        const qrOn = tree.showQr !== false;
         const stats = document.createElement('div');
         stats.className = 'stats';
-        stats.textContent = `Игрушек: ${tree.photoCount || 0} · Пожеланий: ${tree.wishCount || 0}`;
+        stats.textContent = `Игрушек: ${tree.photoCount || 0} · Пожеланий: ${tree.wishCount || 0} · ${qrOn ? 'QR-код на ёлке' : 'Кнопка «Сделать фото» вместо QR'}`;
 
         const links = document.createElement('div');
         links.className = 'links';
@@ -418,7 +485,7 @@
 
         const editRow = document.createElement('div');
         editRow.className = 'edit-row';
-        const nameInput = makeInput(tree.name, { maxlength: 80 });
+        const nameInput = makeInput(tree.name, { maxlength: 48 });
         const slugInput = makeInput(tree.slug, { readonly: 'readonly', spellcheck: 'false', autocapitalize: 'off' });
         editRow.append(makeField('Название', nameInput), makeField('Ручка URL (генерируется)', slugInput));
 
@@ -435,9 +502,8 @@
         passRow.className = 'pass-row';
         passRow.append(pwWrap, regenBtn);
 
-        const hint = document.createElement('div');
-        hint.className = 'hint';
-        hint.textContent = 'Ссылка для QR и гостей: ' + absoluteUrl(`/${tree.slug}/photo`);
+        const treeUrlRow = makeCopyRow('Ссылка на ёлку', absoluteUrl(`/${tree.slug}/`));
+        const photoUrlRow = makeCopyRow('Ссылка для QR и гостей', absoluteUrl(`/${tree.slug}/photo`));
 
         const actions = document.createElement('div');
         actions.className = 'card-actions';
@@ -451,6 +517,14 @@
         newSlugBtn.type = 'button';
         newSlugBtn.className = 'btn ghost small';
         newSlugBtn.textContent = 'Новая ручка';
+
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'btn ghost small';
+        qrBtn.textContent = qrOn ? 'Скрыть QR' : 'Показать QR';
+        qrBtn.title = qrOn
+          ? 'Скрыть QR-код и показать на ёлке кнопку «Сделать фото»'
+          : 'Показать QR-код на экране ёлки';
 
         const photosBtn = document.createElement('button');
         photosBtn.type = 'button';
@@ -469,7 +543,23 @@
         const msg = document.createElement('div');
         msg.className = 'card-msg';
 
-        actions.append(saveBtn, newSlugBtn, photosBtn, spacer, delBtn);
+        actions.append(saveBtn, newSlugBtn, photosBtn, qrBtn, spacer, delBtn);
+
+        qrBtn.addEventListener('click', async () => {
+          qrBtn.disabled = true;
+          msg.textContent = '';
+          try {
+            await api(`/santa/api/trees/${tree.id}/qr`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ showQr: !qrOn }),
+            });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось изменить режим QR.';
+            qrBtn.disabled = false;
+          }
+        });
 
         newSlugBtn.addEventListener('click', async () => {
           if (!confirm(`Сменить ручку ёлки «${tree.name}»? Старые ссылки и QR-код перестанут работать.`)) return;
@@ -515,7 +605,7 @@
           }
         });
 
-        card.append(head, stats, links, divider, editRow, passRow, hint, actions, msg);
+        card.append(head, stats, links, divider, treeUrlRow, photoUrlRow, editRow, passRow, actions, msg);
         return card;
       }
 
@@ -558,9 +648,10 @@
             const meta = document.createElement('div');
             meta.className = 'photo-meta';
             const wc = Number(photo.wishCount || 0);
-            const place = (typeof photo.slotIndex === 'number' ? photo.slotIndex : photo.index) + 1;
+            const pg = (typeof photo.page === 'number' ? photo.page : 0) + 1;
+            const localIdx = (typeof photo.localIndex === 'number' ? photo.localIndex : photo.slotIndex) + 1;
             const dateStr = new Date(photo.createdAt).toLocaleString('ru-RU');
-            meta.textContent = `Место №${place} · Пожеланий: ${wc} · ${dateStr}`;
+            meta.textContent = `Стр. ${pg} · Место №${localIdx} · Пожеланий: ${wc} · ${dateStr}`;
 
             const del = document.createElement('button');
             del.type = 'button';

@@ -5,22 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <base href="__BASE__/">
   <title>__TITLE__</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/kiosk.css">
 </head>
 <body>
   <canvas id="snow" aria-hidden="true"></canvas>
+  <header class="titlebar">
+    <h1 class="kiosk-title" id="treeTitle">__TITLE__</h1>
+  </header>
   <div class="scene">
     <div class="stage" id="stage">
       <img class="tree" src="/tree.png" alt="__TITLE__" draggable="false">
     </div>
   </div>
 
+  <nav class="pages hidden" id="pagesNav" aria-label="Страницы ёлки"></nav>
+
   <aside class="qr-panel">
-    <h1 class="panel-title" id="treeTitle">__TITLE__</h1>
+    <h1 class="panel-title">__TITLE__</h1>
     <p class="panel-sub">Станьте игрушкой на нашей ёлке</p>
     <div class="qr-box" id="qrBox" aria-label="QR-код"></div>
-    <p class="qr-hint">Наведите камеру телефона на QR-код</p>
-    <ol class="steps">
+    <p class="qr-hint" id="qrHint">Наведите камеру телефона на QR-код</p>
+    <a class="photo-cta hidden" id="photoCta" href="photo">Сделать фото</a>
+    <ol class="steps" id="stepsList">
       <li>Отсканируйте QR-код</li>
       <li>Введите имя и сделайте селфи на фронтальную камеру</li>
       <li>Фото повиснет на ёлке — нажмите на игрушку, чтобы оставить пожелание</li>

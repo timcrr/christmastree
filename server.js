@@ -43,15 +43,15 @@ function generateSlots() {
   const halfTop = 0.028;
   const halfBottom = 0.42;
   const centerX = 0.5;
-  const rows = 10;
+  const rows = 8;
 
   for (let r = 0; r < rows; r++) {
-    const y = 0.205 + (0.895 - 0.205) * (r / (rows - 1));
+    const y = 0.22 + (0.895 - 0.22) * (r / (rows - 1));
     const t = (y - top) / (bottom - top);
     const half = halfTop + (halfBottom - halfTop) * Math.pow(t, 1.08);
     const d = 74 + 18 * t;
     const usable = 2 * half * TREE_W * 0.99;
-    const count = Math.max(1, Math.floor(usable / (d * 1.32)));
+    const count = Math.max(1, Math.floor(usable / (d * 1.47)));
     for (let i = 0; i < count; i++) {
       const frac = count === 1 ? 0.5 + (rnd() - 0.5) * 0.18 : (i + 0.5) / count;
       const cx = (centerX + (frac - 0.5) * 2 * half * 1.05) * TREE_W + (rnd() - 0.5) * 8;
@@ -249,6 +249,9 @@ function revokeTreeSessions(treeId) {
 
 function serializePhoto(row) {
   const idx = row.slot_index;
+  const perPage = SLOTS.length;
+  const page = Math.floor(idx / perPage);
+  const localIndex = idx % perPage;
   return {
     id: row.id,
     url: `/photos/${row.filename}`,
@@ -256,7 +259,10 @@ function serializePhoto(row) {
     name: row.person_name,
     slotIndex: idx,
     index: idx,
-    slot: slotForIndex(idx),
+    page,
+    pageIndex: page,
+    localIndex,
+    slot: slotForIndex(localIndex),
     createdAt: new Date(row.created_at).getTime(),
     wishCount: row.wish_count != null ? Number(row.wish_count) : 0,
   };
@@ -277,6 +283,7 @@ function serializeTree(row) {
     slug: row.slug,
     name: row.name,
     adminPassword: row.admin_password,
+    showQr: row.show_qr !== false,
     createdAt: new Date(row.created_at).getTime(),
     photoCount: row.photo_count != null ? Number(row.photo_count) : 0,
     wishCount: row.wish_count != null ? Number(row.wish_count) : 0,
@@ -338,8 +345,10 @@ async function initDb() {
           slug TEXT UNIQUE NOT NULL,
           name TEXT NOT NULL,
           admin_password TEXT NOT NULL,
+          show_qr BOOLEAN NOT NULL DEFAULT TRUE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+        ALTER TABLE trees ADD COLUMN IF NOT EXISTS show_qr BOOLEAN NOT NULL DEFAULT TRUE;
         CREATE TABLE IF NOT EXISTS photos (
           id TEXT PRIMARY KEY,
           tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
@@ -512,7 +521,6 @@ function createApp() {
     await pool.query('SELECT 1');
     res.json({ ok: true });
   }));
-  app.get('/favicon.ico', (req, res) => res.status(204).end());
   app.get('/tree.png', (req, res) => res.sendFile(path.join(__dirname, 'tree.png')));
   app.use('/photos', express.static(PHOTOS_DIR, { maxAge: '1y', immutable: true }));
   app.get('/', (req, res) => res.redirect('/santa'));
@@ -568,7 +576,8 @@ function createApp() {
 
   app.post('/santa/api/trees', requireGodApi, wrap(async (req, res) => {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
+    if (!name) return res.status(400).json({ error: 'name_required' });
+    if (name.length > 48) return res.status(400).json({ error: 'name_too_long' });
     const slug = await uniqueSlug();
     const password = genPassword();
     const r = await pool.query(
@@ -586,7 +595,8 @@ function createApp() {
     const existing = cur.rows[0];
 
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : existing.name;
-    if (!name || name.length > 80) return res.status(400).json({ error: 'name_required' });
+    if (!name) return res.status(400).json({ error: 'name_required' });
+    if (name.length > 48) return res.status(400).json({ error: 'name_too_long' });
 
     const slug = existing.slug;
 
@@ -601,11 +611,16 @@ function createApp() {
       }
     }
 
+    let showQr = existing.show_qr !== false;
+    const qrChanged = typeof req.body?.showQr === 'boolean' && req.body.showQr !== showQr;
+    if (typeof req.body?.showQr === 'boolean') showQr = req.body.showQr;
+
     const upd = await pool.query(
-      'UPDATE trees SET name = $1, slug = $2, admin_password = $3 WHERE id = $4 RETURNING *',
-      [name, slug, password, id]
+      'UPDATE trees SET name = $1, slug = $2, admin_password = $3, show_qr = $4 WHERE id = $5 RETURNING *',
+      [name, slug, password, showQr, id]
     );
     if (passwordChanged) revokeTreeSessions(id);
+    if (qrChanged) broadcast(id, { type: 'settings', showQr });
     const counts = await pool.query(
       `SELECT (SELECT COUNT(*) FROM photos WHERE tree_id = $1) AS photo_count,
               (SELECT COUNT(*) FROM wishes w JOIN photos p ON p.id = w.photo_id WHERE p.tree_id = $1) AS wish_count`,
@@ -644,6 +659,23 @@ function createApp() {
     const ok = await deletePhoto(id, req.params.photoId);
     if (!ok) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true, id: req.params.photoId });
+  }));
+
+  app.post('/santa/api/trees/:id/qr', requireGodApi, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
+    const cur = await pool.query('SELECT * FROM trees WHERE id = $1', [id]);
+    if (!cur.rowCount) return res.status(404).json({ error: 'not_found' });
+    const current = cur.rows[0].show_qr !== false;
+    const showQr = typeof req.body?.showQr === 'boolean' ? req.body.showQr : !current;
+    const upd = await pool.query('UPDATE trees SET show_qr = $1 WHERE id = $2 RETURNING *', [showQr, id]);
+    const counts = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM photos WHERE tree_id = $1) AS photo_count,
+              (SELECT COUNT(*) FROM wishes w JOIN photos p ON p.id = w.photo_id WHERE p.tree_id = $1) AS wish_count`,
+      [id]
+    );
+    broadcast(id, { type: 'settings', showQr });
+    res.json({ tree: serializeTree({ ...upd.rows[0], ...counts.rows[0] }) });
   }));
 
   app.post('/santa/api/trees/:id/reset', requireGodApi, wrap(async (req, res) => {
@@ -746,12 +778,17 @@ function createApp() {
 
   app.get('/:slug/api/state', loadTree, wrap(async (req, res) => {
     const rows = await getPhotos(req.tree.id);
+    const photos = rows.map(serializePhoto);
+    const pagesCount = photos.reduce((max, p) => Math.max(max, p.page + 1), 1);
     res.json({
       tree: { name: req.tree.name, slug: req.tree.slug, width: TREE_W, height: TREE_H },
       name: req.tree.name,
       slug: req.tree.slug,
-      photos: rows.map(serializePhoto),
+      photos,
+      showQr: req.tree.show_qr !== false,
       slotsCount: SLOTS.length,
+      perPage: SLOTS.length,
+      pagesCount,
     });
   }));
 
