@@ -458,9 +458,10 @@
         chip.textContent = '/' + tree.slug;
         head.append(h2, chip);
 
+        const qrOn = tree.showQr !== false;
         const stats = document.createElement('div');
         stats.className = 'stats';
-        stats.textContent = `Игрушек: ${tree.photoCount || 0} · Пожеланий: ${tree.wishCount || 0}`;
+        stats.textContent = `Игрушек: ${tree.photoCount || 0} · Пожеланий: ${tree.wishCount || 0} · ${qrOn ? 'QR-код на ёлке' : 'Кнопка «Сделать фото» вместо QR'}`;
 
         const links = document.createElement('div');
         links.className = 'links';
@@ -517,6 +518,14 @@
         newSlugBtn.className = 'btn ghost small';
         newSlugBtn.textContent = 'Новая ручка';
 
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'btn ghost small';
+        qrBtn.textContent = qrOn ? 'Скрыть QR' : 'Показать QR';
+        qrBtn.title = qrOn
+          ? 'Скрыть QR-код и показать на ёлке кнопку «Сделать фото»'
+          : 'Показать QR-код на экране ёлки';
+
         const photosBtn = document.createElement('button');
         photosBtn.type = 'button';
         photosBtn.className = 'btn ghost small';
@@ -534,7 +543,23 @@
         const msg = document.createElement('div');
         msg.className = 'card-msg';
 
-        actions.append(saveBtn, newSlugBtn, photosBtn, spacer, delBtn);
+        actions.append(saveBtn, newSlugBtn, photosBtn, qrBtn, spacer, delBtn);
+
+        qrBtn.addEventListener('click', async () => {
+          qrBtn.disabled = true;
+          msg.textContent = '';
+          try {
+            await api(`/santa/api/trees/${tree.id}/qr`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ showQr: !qrOn }),
+            });
+            await load(true);
+          } catch (err) {
+            if (err.message !== 'unauthorized') msg.textContent = 'Не удалось изменить режим QR.';
+            qrBtn.disabled = false;
+          }
+        });
 
         newSlugBtn.addEventListener('click', async () => {
           if (!confirm(`Сменить ручку ёлки «${tree.name}»? Старые ссылки и QR-код перестанут работать.`)) return;

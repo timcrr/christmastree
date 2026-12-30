@@ -6,6 +6,9 @@
   const countLabel = document.getElementById('countLabel');
   const treeTitle = document.getElementById('treeTitle');
   const pagesNav = document.getElementById('pagesNav');
+  const qrHint = document.getElementById('qrHint');
+  const photoCta = document.getElementById('photoCta');
+  const stepsList = document.getElementById('stepsList');
 
   const basePath = new URL(document.baseURI).pathname;
   const slug = basePath.split('/').filter(Boolean)[0] || '';
@@ -34,6 +37,32 @@
       if (pg > maxPage) maxPage = pg;
     }
     return maxPage + 1;
+  }
+
+  function applyQrMode(showQr) {
+    const enabled = showQr !== false;
+    qrBox.classList.toggle('hidden', !enabled);
+    if (qrHint) qrHint.classList.toggle('hidden', !enabled);
+    if (photoCta) photoCta.classList.toggle('hidden', enabled);
+    if (stepsList) {
+      const items = enabled
+        ? [
+            'Отсканируйте QR-код',
+            'Введите имя и сделайте селфи на фронтальную камеру',
+            'Фото повиснет на ёлке — нажмите на игрушку, чтобы оставить пожелание',
+          ]
+        : [
+            'Нажмите кнопку «Сделать фото»',
+            'Введите имя и сделайте селфи на фронтальную камеру',
+            'Фото повиснет на ёлке — нажмите на игрушку, чтобы оставить пожелание',
+          ];
+      stepsList.innerHTML = '';
+      for (const text of items) {
+        const li = document.createElement('li');
+        li.textContent = text;
+        stepsList.appendChild(li);
+      }
+    }
   }
 
   function fitTitle() {
@@ -187,6 +216,7 @@
         fitTitle();
       }
       if (data.perPage) perPage = data.perPage;
+      applyQrMode(data.showQr !== false);
       allPhotos.clear();
       for (const photo of data.photos || []) allPhotos.set(photo.id, photo);
       renderPage();
@@ -225,6 +255,8 @@
         allPhotos.clear();
         currentPage = 0;
         renderPage();
+      } else if (msg.type === 'settings') {
+        if (typeof msg.showQr === 'boolean') applyQrMode(msg.showQr);
       }
     };
 

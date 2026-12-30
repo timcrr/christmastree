@@ -283,6 +283,7 @@ function serializeTree(row) {
     slug: row.slug,
     name: row.name,
     adminPassword: row.admin_password,
+    showQr: row.show_qr !== false,
     createdAt: new Date(row.created_at).getTime(),
     photoCount: row.photo_count != null ? Number(row.photo_count) : 0,
     wishCount: row.wish_count != null ? Number(row.wish_count) : 0,
@@ -344,8 +345,10 @@ async function initDb() {
           slug TEXT UNIQUE NOT NULL,
           name TEXT NOT NULL,
           admin_password TEXT NOT NULL,
+          show_qr BOOLEAN NOT NULL DEFAULT TRUE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+        ALTER TABLE trees ADD COLUMN IF NOT EXISTS show_qr BOOLEAN NOT NULL DEFAULT TRUE;
         CREATE TABLE IF NOT EXISTS photos (
           id TEXT PRIMARY KEY,
           tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
@@ -608,11 +611,16 @@ function createApp() {
       }
     }
 
+    let showQr = existing.show_qr !== false;
+    const qrChanged = typeof req.body?.showQr === 'boolean' && req.body.showQr !== showQr;
+    if (typeof req.body?.showQr === 'boolean') showQr = req.body.showQr;
+
     const upd = await pool.query(
-      'UPDATE trees SET name = $1, slug = $2, admin_password = $3 WHERE id = $4 RETURNING *',
-      [name, slug, password, id]
+      'UPDATE trees SET name = $1, slug = $2, admin_password = $3, show_qr = $4 WHERE id = $5 RETURNING *',
+      [name, slug, password, showQr, id]
     );
     if (passwordChanged) revokeTreeSessions(id);
+    if (qrChanged) broadcast(id, { type: 'settings', showQr });
     const counts = await pool.query(
       `SELECT (SELECT COUNT(*) FROM photos WHERE tree_id = $1) AS photo_count,
               (SELECT COUNT(*) FROM wishes w JOIN photos p ON p.id = w.photo_id WHERE p.tree_id = $1) AS wish_count`,
@@ -651,6 +659,23 @@ function createApp() {
     const ok = await deletePhoto(id, req.params.photoId);
     if (!ok) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true, id: req.params.photoId });
+  }));
+
+  app.post('/santa/api/trees/:id/qr', requireGodApi, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid_id' });
+    const cur = await pool.query('SELECT * FROM trees WHERE id = $1', [id]);
+    if (!cur.rowCount) return res.status(404).json({ error: 'not_found' });
+    const current = cur.rows[0].show_qr !== false;
+    const showQr = typeof req.body?.showQr === 'boolean' ? req.body.showQr : !current;
+    const upd = await pool.query('UPDATE trees SET show_qr = $1 WHERE id = $2 RETURNING *', [showQr, id]);
+    const counts = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM photos WHERE tree_id = $1) AS photo_count,
+              (SELECT COUNT(*) FROM wishes w JOIN photos p ON p.id = w.photo_id WHERE p.tree_id = $1) AS wish_count`,
+      [id]
+    );
+    broadcast(id, { type: 'settings', showQr });
+    res.json({ tree: serializeTree({ ...upd.rows[0], ...counts.rows[0] }) });
   }));
 
   app.post('/santa/api/trees/:id/reset', requireGodApi, wrap(async (req, res) => {
@@ -760,6 +785,7 @@ function createApp() {
       name: req.tree.name,
       slug: req.tree.slug,
       photos,
+      showQr: req.tree.show_qr !== false,
       slotsCount: SLOTS.length,
       perPage: SLOTS.length,
       pagesCount,
